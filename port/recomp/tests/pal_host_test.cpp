@@ -194,17 +194,21 @@ int main()
     CHECK(pal_fs_remove((dir + "/c.bin").c_str()) && pal_fs_remove((dir + "/b.txt").c_str()) && pal_fs_remove(exe.c_str()));
     CHECK(pal_fs_remove(dir.c_str()));
 
-    // guest heap in the window: blocks are inside it, offsets round-trip, addresses above 2 GB work
+    // guest heap in the window: blocks are inside it, offsets round-trip, a fixed address below 2 GB works, above it is refused (non-LAA, NIK-342)
     uint32_t p = guest_heap_alloc(100, true);
     CHECK(p >= kPosixHeapLo && p < kPosixHostBase && !(p & 15));
     CHECK((uintptr_t)FNV_G2H(p) == fnv_guest_base + p && FNV_H2G(fnv_guest_base + p) == p);
     memset((void*)FNV_G2H(p), 0xab, 100);
     guest_heap_free(p);
-    uint32_t hi = guest_vm_alloc(0x90000000u, 0x10000, GH_MEM_RESERVE | GH_MEM_COMMIT);
-    CHECK(hi == 0x90000000u);
-    M32(hi) = 0xfeedbeefu;
-    CHECK(*(uint32_t*)(fnv_guest_base + 0x90000000ull) == 0xfeedbeefu);
-    CHECK(guest_vm_free(hi, 0, GH_MEM_RELEASE));
+    uint32_t hi = guest_vm_alloc(0x70000000u, 0x10000, GH_MEM_RESERVE | GH_MEM_COMMIT);
+    CHECK(hi == 0x70000000u);
+    if (hi)
+    {
+        M32(hi) = 0xfeedbeefu;
+        CHECK(*(uint32_t*)(fnv_guest_base + 0x70000000ull) == 0xfeedbeefu);
+        CHECK(guest_vm_free(hi, 0, GH_MEM_RELEASE));
+    }
+    CHECK(guest_vm_alloc(0x90000000u, 0x10000, GH_MEM_RESERVE | GH_MEM_COMMIT) == 0);
 
     printf(g_fail ? "pal_host_test: %d FAILED\n" : "pal_host_test: ok\n", g_fail);
     return g_fail != 0;
