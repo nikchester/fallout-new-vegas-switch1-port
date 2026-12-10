@@ -7,6 +7,8 @@ objects, NRO) stay on that PC; only text logs are shared.
 
 - Windows 11 with WSL and Docker Desktop (WSL integration on), or Linux with Docker. Podman is not needed.
 - Python 3 with `capstone` (`pip install capstone==5.0.7`) inside the shell that runs the script.
+- The i686 mingw-w64 Windows headers and import libraries, for the generated tables (Arch: `sudo pacman -S mingw-w64-headers mingw-w64-crt`;
+  Debian/Ubuntu: `sudo apt install mingw-w64`), or `FNV_SDK_INCLUDE` / `FNV_SDK_LIB` pointing at them. The script checks this first.
 - Clone of `momusdigital/fnv_decomp` next to this repository (`git clone https://github.com/momusdigital/fnv_decomp ../fnv_decomp`) or `FNV_DECOMP`.
 - `FalloutNV.exe` from GOG 1.4.0.525, outside the repository, e.g. `Documents/My_Projects/fnv-private/FalloutNV.exe`. Steam or third-party exes are not supported.
 - About 8 GB RAM is enough with the default `-j2`; the Docker image `devkitpro/devkita64:20260219` is pulled on first use.
@@ -24,7 +26,7 @@ Windows PowerShell (calls WSL):
     powershell -File tools\owner_cycle.ps1 -Exe C:\Users\<you>\Documents\My_Projects\fnv-private\FalloutNV.exe
 
 Options: `-j N` (default 2, compilers need 1-2 GB each), `--opt -O1|-O2` (-O1 for iterations, -O2 for speed measurements),
-`--ccache DIR` (default `../fnv-private/ccache`), `--no-update` (skip `git pull`), `--skip-recomp` (rebuild only),
+`--ccache DIR` (default `../fnv-private/ccache`), `--no-update` (skip `git pull`), `--skip-recomp` (reuse the lifted code; the tables are regenerated, then rebuild),
 `--check-only` (stop after the exe check), `--nxlink HOST` (send the NRO with `nxlink -a HOST -s`; start the homebrew menu
 and press Y first). Data on the SD card belongs in `sdmc:/switch/fnv1/`.
 

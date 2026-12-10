@@ -11,7 +11,7 @@
 #   --opt -O1|-O2    optimisation level, default -O1 (-O2 for speed measurements)
 #   --ccache DIR     compiler cache folder (default ../fnv-private/ccache, outside the repository)
 #   --no-update      do not run git pull first
-#   --skip-recomp    reuse out/recomp (only rebuild)
+#   --skip-recomp    reuse the lifted code in out/recomp (the tables are still regenerated, then rebuild)
 #   --nxlink HOST    after the Switch 1 build send the NRO with `nxlink -a HOST -s` (homebrew menu netloader, Y)
 #   --run-linux [S]  after the Linux build run the headless host for S seconds (default 120) in the exe's folder (Data/ next to it)
 #                    and add the [boot] stage lines and any fnv_host_fatal to summary.txt
@@ -72,6 +72,9 @@ PY=python3
 [ -f "$DECOMP/build/image_check.json" ] || die "$DECOMP/build/image_check.json missing: build or update the fnv_decomp clone first"
 export FNV_DECOMP=$DECOMP
 $PY -c 'import capstone' 2>/dev/null || die "python module capstone missing: pip install capstone==5.0.7"
+# Windows headers and x86 import libraries for the generated tables (mingw-w64 i686, or FNV_SDK_INCLUDE / FNV_SDK_LIB)
+$PY -B -c 'import sys; sys.path.insert(0, "tools"); import hostpaths; hostpaths.sdk_include(); hostpaths.sdk_lib("kernel32.Lib")' \
+  >"$LOGS/sdk_check.log" 2>&1 || die "$(tail -1 "$LOGS/sdk_check.log"). Install the i686 mingw-w64 headers and libraries (Arch: sudo pacman -S mingw-w64-headers mingw-w64-crt; Debian/Ubuntu: sudo apt install mingw-w64) or set FNV_SDK_INCLUDE and FNV_SDK_LIB"
 # Outputs must be git-ignored, so game-derived files can not be committed by accident.
 for p in out/x local/x build/x port/switch1/game/build/x data_image.bin x.nro; do
   git check-ignore -q "$p" || die ".gitignore does not cover '$p'; update the branch (git pull) before running"
@@ -102,15 +105,17 @@ fi
 if [ $RECOMP -eq 1 ]; then
   step "recomp" recomp.log $PY -B tools/recomp.py --exe "$EXE" --shards 64
   [ -f out/recomp/report.json ] && $PY -c "import json;r=json.load(open('out/recomp/report.json'));print('recomp: %d functions, %d unsupported, %d s'%(r['lifted'],r['unsupported'],r['seconds']))" | tee -a "$LOG"
-  step "import table" gen_import_table.log $PY -B tools/gen_import_table.py --exe "$EXE"
-  step "com tables" gen_com_tables.log $PY -B tools/gen_com_tables.py
-  step "d3d9 caps" gen_d3d9_caps.log $PY -B tools/gen_d3d9_caps.py
-  step "data image" data_image.log $PY -B tools/data_image.py --exe "$EXE"
+else
+  ls out/recomp/recomp_[0-9][0-9].cpp >/dev/null 2>&1 || die "--skip-recomp: no lifted shards in out/recomp, run once without it"
 fi
+step "import table" gen_import_table.log $PY -B tools/gen_import_table.py --exe "$EXE"
+step "com tables" gen_com_tables.log $PY -B tools/gen_com_tables.py
+step "d3d9 caps" gen_d3d9_caps.log $PY -B tools/gen_d3d9_caps.py
+step "data image" data_image.log $PY -B tools/data_image.py --exe "$EXE"
 
 # 4. builds --------------------------------------------------------------------------------------------------------------
 if command -v clang++ >/dev/null 2>&1; then
-  step "build linux" build_linux.log $PY -B tools/recomp_build_posix.py --jobs "$JOBS" --opt "$OPT"
+  step "build linux" build_linux.log $PY -B tools/recomp_build_posix.py --jobs "$JOBS" --opt="$OPT"
 else
   say "build linux: SKIPPED (clang++ not found in this shell; the Linux host build needs clang, lld, SDL2, vulkan headers)"
 fi
