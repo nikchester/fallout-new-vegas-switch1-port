@@ -58,6 +58,7 @@ extern "C" uintptr_t fnv_guest_base;
 #define FNV_G2H(a) ((uintptr_t)(uint32_t)(a))
 #define FNV_H2G(p) ((uint32_t)(uintptr_t)(p))
 #endif
+#define FNV_G(a) FNV_G2H(a)    // host address of a guest address, for the lifted code's casts and memcpys
 
 #define M8(a) (*(uint8_t*)FNV_G2H(a))
 #define M16(a) (*(uint16_t*)FNV_G2H(a))
@@ -89,19 +90,42 @@ inline void fnv_store_release0(uint32_t a)
 
 #include "../runtime/fnv_lift_ops.h"
 
-// x86 intrinsics the lifted code uses (rdtsc 908x, cpuid 6x, MXCSR 8x): native on x86, emulated elsewhere
-#if defined(__i386__) || defined(_M_IX86)
+// x86 intrinsics the lifted code uses (rdtsc 908x, cpuid 6x, MXCSR 8x): native in the 32-bit MSVC build, emulated
+// elsewhere. clang on an x86-64 host knows __rdtsc, _mm_getcsr and _mm_setcsr as builtins, which may not be redefined,
+// so the emulation has its own names and the intrinsics' names are mapped onto them.
+#if defined(_MSC_VER) && (defined(__i386__) || defined(_M_IX86))
 #include <intrin.h>
 #include <xmmintrin.h>
 #else
 uint64_t fnv_host_rdtsc(void);                          // host clock in "cycles"
 void fnv_host_cpuid(int out[4], int leaf, int sub);     // the CPU the game should see (SSE2, no newer)
-inline uint64_t __rdtsc(void) { return fnv_host_rdtsc(); }
-inline void __cpuidex(int out[4], int leaf, int sub) { fnv_host_cpuid(out, leaf, sub); }
+inline uint64_t fnv_emu_rdtsc(void) { return fnv_host_rdtsc(); }
+inline void fnv_emu_cpuidex(int out[4], int leaf, int sub) { fnv_host_cpuid(out, leaf, sub); }
 inline uint32_t& fnv_mxcsr() { static thread_local uint32_t v = 0x1f80u; return v; }
-inline uint32_t _mm_getcsr(void) { return fnv_mxcsr(); }
-inline void _mm_setcsr(uint32_t v) { fnv_mxcsr() = v; }
+inline uint32_t fnv_emu_getcsr(void) { return fnv_mxcsr(); }
+inline void fnv_emu_setcsr(uint32_t v) { fnv_mxcsr() = v; }
+#define __rdtsc fnv_emu_rdtsc
+#define __cpuidex fnv_emu_cpuidex
+#define _mm_getcsr fnv_emu_getcsr
+#define _mm_setcsr fnv_emu_setcsr
 #endif
+
+// Frame slots in locals (tools/stack_slots.py for [ebp +/- N], tools/esp_slots.py for [esp + N]): a slot nothing
+// outside the function can reach is a C++ local of the slot's size, named sl_*. FNV_SL is the slot as an integer,
+// FNV_SLF / FNV_SLD the same bits as float / double; the address, function and offset arguments are for the checking
+// build. FNV_SLA (an argument) and FNV_SLL (a local) load the slot from its stack bytes once the frame is set up, so a
+// read before any write sees what the original saw.
+#ifdef FNV_SLOT_CHECK
+#error "FNV_SLOT_CHECK (write-through slots) is not available in this port yet"
+#endif
+#define FNV_SL(name, addr, fn, off) (name)
+#define FNV_SLF(name, addr, fn, off) (*(float*)&(name))
+#define FNV_SLD(name, addr, fn, off) (*(double*)&(name))
+#define FNV_SLA(name, addr) memcpy(&(name), (const void*)FNV_G2H(addr), sizeof(name))
+#define FNV_SLL(name, addr) memcpy(&(name), (const void*)FNV_G2H(addr), sizeof(name))
+// esp after a call whose argument pop tools/esp_slots.py inferred: it must be d bytes below esp on entry
+#define FNV_ESPCHK(esp0, d, ret) do { if (__builtin_expect(s.esp != (uint32_t)((esp0) - (uint32_t)(d)), 0)) \
+    fnv_trap((ret), "esp_slots: esp after a call is not where the analysis put it"); } while (0)
 
 // Registers in locals. A recompiled function body names its machine state `s`, which is an FnvLocal over the
 // thread's FnvCpu (`s_`): the integer registers and the flags the body uses are plain locals, so the compiler keeps

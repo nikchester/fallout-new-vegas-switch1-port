@@ -53,3 +53,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: tools/test_pal_posix.sh
       - run: c++ -std=c++17 -DFNV_GUEST_BASE=0x100000000000ull -fsyntax-only -Iport/recomp port/recomp/host_posix.cpp
+      - run: clang++ -std=c++17 -DFNV_GUEST_BASE=0x100000000000ull -fsyntax-only -Iport/recomp port/recomp/host_posix.cpp

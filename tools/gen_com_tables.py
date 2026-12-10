@@ -31,7 +31,9 @@ WIDE = re.compile(r'\b(double|DOUBLE|LONGLONG|ULONGLONG|D3DMATRIX\s+\w+$|LARGE_I
 
 
 def methods(text, iface):
-    m = re.search(r'DECLARE_INTERFACE_\(\s*%s\s*,\s*\w+\s*\)\s*\{(.*?)\n\}' % iface, text, re.S)
+    # Windows SDK: DECLARE_INTERFACE_(Iface, Base); mingw-w64 d3d9.h: DECLARE_INTERFACE_IID_(Iface, Base, "guid")
+    m = re.search(r'DECLARE_INTERFACE_(?:IID_)?\(\s*%s\s*,\s*\w+\s*(?:,\s*"[^"]*"\s*)?\)\s*\{(.*?)\n\}' % iface,
+                  text, re.S)
     if not m:
         raise SystemExit('interface %s not found' % iface)
     body = re.sub(r'/\*.*?\*/', '', m.group(1), flags=re.S)

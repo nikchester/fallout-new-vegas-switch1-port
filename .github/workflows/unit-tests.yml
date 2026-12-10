@@ -1,4 +1,5 @@
-# Linux unit tests for the portable runtime pieces (no game files needed): guest window, guest heap, native math.
+# Linux unit tests for the portable runtime pieces (no game files needed): guest window, guest heap, native math, the
+# recompiler header's macros (g++ and clang++: clang knows x86 intrinsics as builtins).
 name: unit-tests
 on:
   push:
@@ -13,3 +14,5 @@ jobs:
       - run: tools/test_guest_base.sh
       - run: tools/test_guest_heap.sh
       - run: tools/test_native_math.sh
+      - run: tools/test_recomp_macros.sh
+      - run: CXX=clang++ tools/test_recomp_macros.sh
